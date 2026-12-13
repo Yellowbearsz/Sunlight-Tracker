@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: sunlight-tracker-v3
+    runtime: static
+    buildCommand: node build.mjs
+    staticPublishPath: ./dist
+    headers:
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Cache-Control
+        value: no-store

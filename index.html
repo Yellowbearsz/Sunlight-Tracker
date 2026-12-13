@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Sunlight Tracker • สถานะการรับแสง</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,"Noto Sans Thai",Tahoma,sans-serif;color:#112f2c;background:#f4f7f3}
+main{max-width:1000px;margin:0 auto;padding:22px 22px 48px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{margin-bottom:32px}.brand{display:flex;gap:10px;align-items:center;font-size:20px;font-weight:750;letter-spacing:-.6px}
+svg{flex:none}h1,h2,p{margin:0}h1{font-size:clamp(25px,4vw,34px);line-height:1.4;margin-bottom:4px}h2{font-size:21px;line-height:1.4}
+button,select,input{font:inherit;cursor:pointer;border-radius:12px;border:1px solid #cbd7d3;padding:11px 15px;background:white;color:inherit;max-width:100%}
+input{cursor:text}button{font-weight:650;transition:background .15s}button:hover{background:#e4f2e9}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #c79f37}
+button:disabled{opacity:.48;cursor:not-allowed}.primary{background:#126347;color:white;border-color:#126347;width:100%;padding:14px}.primary:hover{background:#074531}.secondary{border:none;font-size:14px;background:transparent;padding:8px}
+.muted,small{color:#58716b;font-size:14px}.grid{display:grid;grid-template-columns:1.26fr 1fr;gap:20px;margin:24px 0 18px}
+.card{background:white;border:1px solid #dae4df;border-radius:23px;padding:27px}
+.hero{color:white;background:linear-gradient(126deg,#103b33,#0e5241);border:none;display:flex;flex-direction:column;justify-content:space-between}
+.hero small{color:#cce7dc}.hero h2{font-size:17px;font-weight:500;color:#cce7dc}.status{font-weight:700;display:flex;align-items:center;gap:9px}
+.dot{display:inline-block;border-radius:100%;width:13px;height:13px;background:#abc3ba}
+#clock{font-size:clamp(39px,6.4vw,73px);line-height:1.2;font-weight:660;letter-spacing:-2px;font-variant-numeric:tabular-nums;margin:19px 0}
+.bar{height:10px;border-radius:12px;background:#ffffff30;overflow:hidden;margin:9px 0 26px}
+#fill{height:100%;width:0;background:#d1f687;border-radius:12px;transition:width .4s}
+.times{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #ffffff30;padding-top:21px;gap:10px}
+.times strong{display:block;font-size:clamp(21px,3vw,27px);font-variant-numeric:tabular-nums}
+label{display:block;font-weight:600;margin:18px 0 7px}input,select{width:100%}select{font-size:21px;font-weight:600}
+.presets{display:flex;gap:8px;margin:13px 0 18px}.presets button{flex:1;padding:7px 3px;font-size:14px}
+#sending{min-height:22px;margin:13px 0 0;font-size:14px;font-weight:600;color:#0b6651}
+#sending[data-kind=error],#authmsg{color:#a33925}.warning{font-size:14px;color:#875421;margin:15px 0}
+.sample{background:#fbecc1;color:#774718;border-radius:12px;padding:12px 17px;margin-bottom:19px;font-size:14px}
+.conn{font-size:14px;font-weight:600;color:#456660}.online{color:#157047}
+#auth{max-width:455px;margin:9vh auto 0}#auth button{margin:22px 0 10px}
+#authmsg{font-size:14px}#actions{margin-top:16px}dialog{width:min(420px,92vw);border:0;border-radius:18px;color:inherit;padding:26px}dialog::backdrop{background:#102d2999}
+dialog p{margin:14px 0 20px}dialog .row{flex-wrap:nowrap}dialog .primary{flex:1}
+[hidden]{display:none!important}@media(max-width:730px){main{padding:15px 14px 30px}.grid{grid-template-columns:1fr;gap:14px;margin:15px 0}.card{padding:20px}.hero{gap:14px}header{margin-bottom:20px}#clock{font-size:clamp(40px,12.5vw,64px);margin:6px 0 18px}.bar{margin-bottom:7px}.times{padding-top:13px}.row{gap:8px}.brand{font-size:18px}#auth{margin-top:24px}}
+</style>
+<main>
+<header><div class="brand"><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><circle cx="26" cy="12" r="9" fill="#edb139"/><path d="M5 13Q27 14 20 35Q4 33 5 13M22 35Q20 21 37 21Q35 34 22 35" fill="#13734b"/></svg>Sunlight Tracker</div><button id="logout" class="secondary" hidden>ออกจากระบบ</button></header>
+<div id="demo" class="sample" hidden>เว็บทดลอง • ใช้ข้อมูลจำลอง การตั้งค่าที่นี่ไม่มีผลกับบอร์ดจริง</div>
+<form id="auth" class="card" hidden>
+<h1>จับคู่กับบอร์ด</h1><p class="muted">กรอกรหัสที่ได้รับจากเจ้าของเครื่องเพื่อดูสถานะและตั้งเวลารับแสง โดยไม่ต้องสมัครบัญชี</p>
+<label for="pairCode">รหัสจับคู่ 32 ตัว</label><input id="pairCode" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="วางรหัสจับคู่ที่นี่" required>
+<button id="login" class="primary" type="submit">เปิดหน้าสถานะ</button><p id="authmsg" role="alert"></p></form>
+<section id="panel" hidden>
+<div class="row"><h1>สถานะการรับแสง</h1><span id="conn" class="conn">กำลังรอข้อมูล</span></div>
+<p id="last" class="muted">ESP32</p>
+<div class="grid">
+<div class="card hero">
+<div class="row"><h2 id="mode">เวลารับแสงสะสม</h2><div class="status"><i id="dot" class="dot"></i><span id="state">รอบอร์ด</span></div></div>
+<div><div id="clock">--:--:--</div>
+<div class="row"><small>ความคืบหน้า</small><b id="percent">—</b></div>
+<div class="bar"><div id="fill"></div></div></div>
+<div class="row" style="margin-bottom:18px"><small>รีเลย์ไฟ Pilot Lamp 12V</small><strong id="lamp">รอข้อมูล</strong></div>
+<div class="times"><div><small id="goalName">เป้าหมายที่บอร์ดใช้</small><strong id="goal">--:--:--</strong></div><div><small>เหลืออีก</small><strong id="left">--:--:--</strong></div></div>
+</div>
+<div class="card">
+<h2>ตั้งเวลารับแสง</h2><p class="muted">เลือกได้ตั้งแต่ 30 นาที ถึง 24 ชั่วโมง</p>
+<label for="target">เป้าหมายใหม่</label>
+<select id="target"></select>
+<div class="presets"><button data-sec="14400">4 ชม.</button><button data-sec="21600">6 ชม.</button><button data-sec="28800">8 ชม.</button><button data-sec="43200">12 ชม.</button></div>
+<p class="warning">เมื่อบอร์ดรับค่า จะล้างเวลาสะสมและเริ่มรอบใหม่ทันที</p>
+<button class="primary" id="apply" disabled>ส่งเวลาไปที่บอร์ด</button>
+<div id="sending" role="status"></div></div></div>
+<p class="muted">ไฟแดง พักการนับ &nbsp; / &nbsp; ไฟเหลือง กำลังรับแสง &nbsp; / &nbsp; ไฟเขียว ครบเป้าหมาย</p>
+<p class="muted">ไฟเตือน 12V จะติดเมื่อมืดต่อเนื่อง 2 วินาทีและยังไม่ครบเป้า ดับเมื่อสว่าง ครบเวลา หรือเข้าโหมดตั้งค่า สถานะบนเว็บแสดงคำสั่งรีเลย์จากบอร์ด</p>
+<div id="actions" class="row" hidden><button id="toggle">จำลองบังแสง</button><button id="link">จำลองออฟไลน์</button></div>
+</section>
+<dialog id="confirm"><h2>ยืนยันเริ่มรอบใหม่</h2><p id="question"></p><div class="row"><button id="cancel">ยกเลิก</button><button id="yes" class="primary">ยืนยันส่งเวลา</button></div></dialog>
+</main>
+<script>
+'use strict';
+const CONFIG=/*CONFIG*/{"key":"AIzaSyCcu1R2GI88feAhQQV6iqSY4sL2vGykcFg","url":"https://sunlight-tracker-46bcd-default-rtdb.firebaseio.com"};
+const $=id=>document.getElementById(id);
+const isDemo=CONFIG===null;
+let session=null, epoch=0, data={}, offset=0, network=false, busy=false, error='', edited=false, chosen=0, demoOnline=true;
+const fmt=n=>[Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':');
+const thai=n=>[n>=3600?Math.floor(n/3600)+' ชั่วโมง':'',n%3600?'30 นาที':''].filter(Boolean).join(' ');
+const now=()=>Date.now()+offset;
+function phase(d,at,ok){
+ const s=d?.status,c=d?.command;
+ const online=Boolean(ok&&s&&at-s.updatedAt<30000&&at-s.updatedAt>=-5000);
+ let kind='idle',note='';
+ if(c){
+   if(s?.ackAt===c.issuedAt){kind='ack';note='บอร์ดยืนยันคำสั่งล่าสุดแล้ว ('+thai(c.targetSec)+')';}
+   else if(s?.failedAt===c.issuedAt){kind='error';note='บอร์ดบันทึกไม่สำเร็จ โปรดลองอีกครั้ง';}
+   else if(at-c.issuedAt>=120000){kind='error';note='คำสั่งหมดเวลา ตรวจสอบสถานะก่อนส่งใหม่';}
+   else{kind='pending';note='รอบอร์ดยืนยัน '+thai(c.targetSec)+'…';}
+ }
+ return {online,kind,note};
+}
+function render(){
+ const s=data.status,p=phase(data,now(),network), setting=s?.mode==='SET';
+ $('conn').textContent=p.online?'● ออนไลน์':!s?'ยังไม่ได้รับข้อมูล':'ออฟไลน์ · ข้อมูลล่าสุด';
+ $('conn').className='conn'+(p.online?' online':'');
+ $('last').textContent=s?'ESP32  /  อัปเดต '+new Date(s.updatedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',hour12:false})+' น. (ไทย)':'รอ ESP32 เชื่อมต่อ Firebase';
+ const current=s&&!setting,done=current&&s.totalSec>=s.targetSec;
+ $('clock').textContent=current?fmt(s.totalSec):'--:--:--';
+ $('goal').textContent=s?fmt(s.targetSec):'--:--:--';
+ $('goalName').textContent=setting?'ค่าที่กำลังเลือกบนเครื่อง':'เป้าหมายที่บอร์ดใช้';
+ $('left').textContent=current?fmt(s.targetSec-s.totalSec):'--:--:--';
+ const pct=current?Math.floor(s.totalSec*100/s.targetSec):0;
+ $('percent').textContent=current?pct+'%':'—';$('fill').style.width=pct+'%';
+ $('mode').textContent=s?.mode==='DEMO'?'สาธิต 30 วินาที':'เวลารับแสงสะสม';
+ $('state').textContent=!s?'รอบอร์ด':setting?'กำลังตั้งเวลา':done?'ครบเป้าหมาย':s.light?'กำลังรับแสง':'พักการนับ';
+ $('lamp').textContent=!s?'รอข้อมูล':!p.online?'ไม่ทราบ · ออฟไลน์':s.lamp===true?'สั่งเปิด':s.lamp===false?'สั่งปิด':'ไม่พบสถานะ';
+ $('lamp').style.color=p.online&&s?.lamp?'#ffda76':'#e7fff2';
+ $('dot').style.background=!current?'#bbcfc8':done?'#93ee8c':s.light?'#ffd054':'#ff8678';
+ if(s&&s.mode!=='DEMO'&&!edited)$('target').value=String(s.targetSec);
+ $('apply').disabled=!p.online||busy||p.kind==='pending';
+ $('sending').textContent=error|| (busy?'กำลังส่งคำสั่ง…':p.note||(!p.online?'รอให้บอร์ดออนไลน์ก่อนส่งคำสั่ง':''));
+ $('sending').dataset.kind=error?'error':p.kind;
+}
+for(let n=1800;n<=86400;n+=1800)$('target').add(new Option(thai(n),n));
+$('target').onchange=()=>{edited=true;error='';render()};
+document.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{$('target').value=b.dataset.sec;$('target').onchange()});
+$('apply').onclick=()=>{
+ if($('apply').disabled)return;
+ chosen=Number($('target').value);
+ if(!(chosen>=1800&&chosen<=86400&&chosen%1800===0))return;
+ $('question').textContent='ตั้งเป้าหมาย '+thai(chosen)+' และเริ่มนับจากศูนย์ เวลาสะสมเดิมจะหายไป';
+ $('confirm').showModal();
+};
+$('cancel').onclick=()=>$('confirm').close();
+$('yes').onclick=async()=>{
+ $('confirm').close();if($('apply').disabled||!phase(data,now(),network).online)return;
+ const gen=epoch,n=chosen;busy=true;error='';render();
+ try{
+   const cmd=isDemo?{targetSec:n,issuedAt:Date.now()}:await database('command','PUT',{issuedAt:{'.sv':'timestamp'},targetSec:n});
+   if(gen!==epoch)return;
+   data.command=cmd;
+   if(isDemo)setTimeout(()=>{if(demoOnline&&data.command===cmd){
+    Object.assign(data.status,{targetSec:n,totalSec:0,ackAt:cmd.issuedAt,updatedAt:Date.now()});render();
+   }},1200);
+ }catch{if(gen===epoch)error='ส่งไม่สำเร็จ ตรวจการเชื่อมต่อและสิทธิ์ก่อนลองใหม่'}
+ finally{if(gen===epoch){busy=false;render()}}
+};
+async function http(url,method,body,headers={}){
+ const res=await fetch(url,{method,body,headers,cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
+ if(res.status===204)return null;
+ if(!res.ok)throw new Error('HTTP '+res.status);
+ const stamp=Date.parse(res.headers.get('date'));
+ if(Number.isFinite(stamp))offset=stamp-Date.now();
+ return res.json();
+}
+async function database(path='',method='GET',body){
+ const id=session.id;
+ return http(CONFIG.url+'/sunlight/v3'+(path?'/'+path:'')+'.json?auth='+encodeURIComponent(id),method,
+ body?JSON.stringify(body):undefined,body?{'Content-Type':'application/json'}:{});
+}
+const storageKey='sunlight33-session';
+let pendingIdentity=null;
+function remember(s){
+ try{if(s)sessionStorage.setItem(storageKey,JSON.stringify({uid:s.uid,refresh:s.refresh}));
+     else sessionStorage.removeItem(storageKey)}catch{}
+}
+function reset(msg=''){
+ epoch++;session=null;data={};network=false;edited=busy=false;error='';remember(null);
+ $('panel').hidden=$('logout').hidden=true;$('auth').hidden=false;
+ $('authmsg').textContent=msg;$('pairCode').value='';$('confirm').close();render();
+}
+function member(a,remove=false,code=''){
+ const url=CONFIG.url+'/sunlight/privateMembers/'+encodeURIComponent(a.uid)+'.json?auth='+encodeURIComponent(a.id)+'&print=silent';
+ return http(url,remove?'DELETE':'PUT',remove?undefined:JSON.stringify({role:'operator',code,at:{'.sv':'timestamp'}}),{'Content-Type':'application/json'});
+}
+$('logout').onclick=async()=>{
+ const a=session;reset();
+ if(a?.id)try{await member(a,true)}catch{if(!session)$('authmsg').textContent='ออกจากหน้านี้แล้ว แต่ลบสิทธิ์ออนไลน์ไม่สำเร็จ สิทธิ์จะหมดภายใน 24 ชั่วโมง'}
+};
+function enter(a){
+ session=a;remember(a);
+ $('auth').hidden=true;$('panel').hidden=$('logout').hidden=false;render();return poll(++epoch);
+}
+async function poll(gen){
+ if(gen!==epoch)return;
+ try{
+  if(Date.now()>session.until){
+    const f=await http('https://securetoken.googleapis.com/v1/token?key='+CONFIG.key,'POST',new URLSearchParams({grant_type:'refresh_token',refresh_token:session.refresh}));
+    if(gen!==epoch)return;
+    session={uid:session.uid,id:f.id_token,refresh:f.refresh_token,until:Date.now()+3000000};remember(session);
+  }
+  const before=data.command?.issuedAt||0;
+  const result=await database();
+  if(gen!==epoch)return;
+  if(!busy&&before===(data.command?.issuedAt||0))data=result||{};
+  network=true;
+ }catch(e){
+  if(gen!==epoch)return;
+  if(/^HTTP 40[013]/.test(e.message)){reset('สิทธิ์หมดอายุหรือถูกปฏิเสธ โปรดจับคู่อีกครั้ง');return;}
+  network=false;
+ }
+ if(gen===epoch){render();setTimeout(()=>poll(gen),3500)}
+}
+$('auth').onsubmit=async e=>{
+ e.preventDefault();
+ const code=$('pairCode').value.trim().toLowerCase();
+ if(!/^[0-9a-f]{32}$/.test(code)){$('authmsg').textContent='ตรวจรหัสจับคู่ให้ครบ 32 ตัว';return}
+ $('login').disabled=true;$('authmsg').textContent='กำลังจับคู่…';
+ try{
+   if(!pendingIdentity||Date.now()>=pendingIdentity.until){
+    const a=await http('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+CONFIG.key,'POST',JSON.stringify({returnSecureToken:true}),{'Content-Type':'application/json'});
+    pendingIdentity={uid:a.localId,id:a.idToken,refresh:a.refreshToken,until:Date.now()+3000000};
+   }
+   await member(pendingIdentity,false,code);
+   const a=pendingIdentity;pendingIdentity=null;await enter(a);
+ }catch(e){
+   reset(/^HTTP 40[13]/.test(e.message)?'จับคู่ไม่สำเร็จ ตรวจรหัสและ Rules ของ Firebase':e.message==='HTTP 400'?'ตรวจว่าเปิด Anonymous ใน Firebase แล้ว':'เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง')
+ }finally{$('login').disabled=false;$('pairCode').value=''}
+};
+function resume(){
+ let cached;try{cached=JSON.parse(sessionStorage.getItem(storageKey))}catch{}
+ if(cached?.uid&&cached?.refresh)return enter({...cached,id:'',until:0});
+ reset();
+}
+if(isDemo){
+ $('demo').hidden=$('actions').hidden=$('panel').hidden=false;
+ data.status={targetSec:23400,totalSec:8100,mode:'RUN',lamp:false,light:true,updatedAt:Date.now(),ackAt:0,failedAt:0};
+ network=true;
+ $('toggle').onclick=()=>{const s=data.status;s.light=!s.light;s.darkAt=Date.now();s.lamp=false;$('toggle').textContent=s.light?'จำลองบังแสง':'จำลองเปิดรับแสง';render()};
+ $('link').onclick=()=>{network=demoOnline=!demoOnline;$('link').textContent=demoOnline?'จำลองออฟไลน์':'เชื่อมต่ออีกครั้ง';$('toggle').disabled=!demoOnline;render()};
+ render();
+}else resume();
+setInterval(()=>{
+ if(isDemo&&demoOnline){
+  const s=data.status;s.updatedAt=Date.now();
+  if(s.light&&s.totalSec<s.targetSec)s.totalSec++;
+  s.lamp=Boolean(!s.light&&s.totalSec<s.targetSec&&Date.now()-s.darkAt>=2000);
+  const c=data.command;if(c&&s.ackAt!==c.issuedAt&&Date.now()-c.issuedAt>=1200&&Date.now()-c.issuedAt<120000)
+    Object.assign(s,{targetSec:c.targetSec,totalSec:0,ackAt:c.issuedAt});
+ }
+ if(!$('panel').hidden)render();
+},1000);
+</script></html>
