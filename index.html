@@ -40,7 +40,7 @@ dialog p{margin:14px 0 20px}dialog .row{flex-wrap:nowrap}dialog .primary{flex:1}
 <form id="auth" class="card" hidden>
 <h1>จับคู่กับบอร์ด</h1><p class="muted">กรอกรหัสที่ได้รับจากเจ้าของเครื่องเพื่อดูสถานะและตั้งเวลารับแสง โดยไม่ต้องสมัครบัญชี</p>
 <label for="pairCode">รหัสจับคู่ 32 ตัว</label><input id="pairCode" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="วางรหัสจับคู่ที่นี่" required>
-<button id="login" class="primary" type="submit">เปิดหน้าสถานะ</button><p id="authmsg" role="alert"></p><p class="muted" style="margin-top:12px">Sunlight Tracker · 3.3.1 Web</p></form>
+<button id="login" class="primary" type="submit">เปิดหน้าสถานะ</button><p id="authmsg" role="alert"></p><p class="muted" style="margin-top:12px">Sunlight Tracker · 3.3.2 Web</p></form>
 <section id="panel" hidden>
 <div class="row"><h1>สถานะการรับแสง</h1><span id="conn" class="conn">กำลังรอข้อมูล</span></div>
 <p id="last" class="muted">ESP32</p>
@@ -144,6 +144,8 @@ $('yes').onclick=async()=>{
 // Never show raw server replies, tokens, pairing codes or request URLs in the UI.
 const knownErrors=['ADMIN_ONLY_OPERATION','OPERATION_NOT_ALLOWED','CONFIGURATION_NOT_FOUND','API_KEY_INVALID','API_KEY_SERVICE_BLOCKED','API_KEY_HTTP_REFERRER_BLOCKED','TOO_MANY_ATTEMPTS_TRY_LATER','QUOTA_EXCEEDED','INVALID_REFRESH_TOKEN','TOKEN_EXPIRED','USER_NOT_FOUND','USER_DISABLED','INVALID_GRANT','INVALID_ID_TOKEN'];
 function explain(e,step){
+ if(e.reason==='NEED_HTTPS')return 'กรุณาเปิดเว็บด้วย HTTPS ใน Chrome หรือ Safari';
+ if(e.reason==='WRONG_CODE')return 'รหัสจับคู่ไม่ถูกต้อง กรุณาตรวจสอบแล้วลองใหม่';
  const h=e.status||0;
  const reason=e.reason||'';
  const mark='['+step+' '+(reason||h||'NETWORK')+'] ';
@@ -189,7 +191,14 @@ async function database(path='',method='GET',body){
  return http(CONFIG.url+'/sunlight/v3'+(path?'/'+path:'')+'.json?auth='+encodeURIComponent(id),method,
  body?JSON.stringify(body):undefined,body?{'Content-Type':'application/json'}:{});
 }
-const storageKey='sunlight33-session';
+const storageKey='sunlight332-session';
+try { sessionStorage.removeItem('sunlight33-session'); } catch {}
+// Only a fingerprint of a random 128-bit code is public. Server rules enforce access.
+async function matchesCode(code) {
+ if (!globalThis.crypto?.subtle) throw {reason:'NEED_HTTPS'};
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code));
+ return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')==='0559e10ba502d19aa14c1b5102a5ca2e488fb09ce726c770b356173c38415170';
+}
 let pendingIdentity=null;
 function remember(s){
  try{if(s)sessionStorage.setItem(storageKey,JSON.stringify({uid:s.uid,refresh:s.refresh}));
@@ -209,10 +218,12 @@ $('logout').onclick=async()=>{
  if(a?.id)try{await member(a,true)}catch{if(!session)$('authmsg').textContent='ออกจากหน้านี้แล้ว แต่ลบสิทธิ์ออนไลน์ไม่สำเร็จ สิทธิ์จะหมดภายใน 24 ชั่วโมง'}
 };
 function enter(a){
- session=a;remember(a);$('browserTip').hidden=true;
- $('auth').hidden=true;$('panel').hidden=$('logout').hidden=false;render();return poll(++epoch);
+ session=a;
+ $('panel').hidden=$('logout').hidden=true;
+ $('login').disabled=true;$('auth').hidden=false;$('authmsg').textContent='กำลังตรวจสิทธิ์อ่านข้อมูล…';
+ return poll(++epoch,true);
 }
-async function poll(gen){
+async function poll(gen,opening=false){
  if(gen!==epoch)return;
  let step='REFRESH';
  try{
@@ -220,17 +231,27 @@ async function poll(gen){
     const f=await http('https://securetoken.googleapis.com/v1/token?key='+CONFIG.key,'POST',new URLSearchParams({grant_type:'refresh_token',refresh_token:session.refresh}));
     if(gen!==epoch)return;
     if(!f?.id_token||!f?.refresh_token)throw {reason:'BAD_RESPONSE'};
-    session={uid:session.uid,id:f.id_token,refresh:f.refresh_token,until:Date.now()+3000000};remember(session);
+    session={uid:session.uid,id:f.id_token,refresh:f.refresh_token,until:Date.now()+3000000};if(!opening)remember(session);
   }
   step='READ';
   const before=data.command?.issuedAt||0;
   const result=await database();
   if(gen!==epoch)return;
+  if(opening && result!==null && (typeof result!=='object'||Array.isArray(result)))throw {reason:'BAD_RESPONSE'};
   if(!busy&&before===(data.command?.issuedAt||0))data=result||{};
+  if(opening){
+   remember(session);$('browserTip').hidden=true;$('auth').hidden=true;
+   $('panel').hidden=$('logout').hidden=false;$('login').disabled=false;
+  }
   network=true;if(error.startsWith('[READ ')||error.startsWith('[REFRESH '))error='';
  }catch(e){
   if(gen!==epoch)return;
-  if([400,401,403].includes(e.status)){reset(explain(e,step));return;}
+  if(opening||[400,401,403].includes(e.status)){
+    const failed=session;
+    reset(explain(e,step));$('login').disabled=false;
+    if(opening && failed?.id)member(failed,true).catch(()=>{});
+    return;
+  }
   error=explain(e,step);
   network=false;
  }
@@ -239,11 +260,14 @@ async function poll(gen){
 $('auth').onsubmit=async e=>{
  e.preventDefault();
  const code=$('pairCode').value.trim().toLowerCase();
- if(!/^[0-9a-f]{32}$/.test(code)){$('authmsg').textContent='ตรวจรหัสจับคู่ให้ครบ 32 ตัว';return}
+ if(!/^[0-9a-f]{32}$/.test(code)){$('authmsg').textContent='กรอกรหัส 32 ตัว ใช้ได้เฉพาะ 0–9 และ a–f';return}
  if($('login').disabled)return;
  let step='AUTH';
  $('login').disabled=true;$('authmsg').textContent='กำลังเข้าสู่ระบบ Firebase…';
  try{
+   $('authmsg').textContent='กำลังตรวจรหัสจับคู่…';
+   if(!await matchesCode(code))throw {reason:'WRONG_CODE'};
+   $('authmsg').textContent='กำลังตรวจสิทธิ์กับ Firebase…';
    if(!pendingIdentity||Date.now()>=pendingIdentity.until){
     const a=await http('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+CONFIG.key,'POST',JSON.stringify({returnSecureToken:true}),{'Content-Type':'application/json'});
     if(!a?.localId||!a?.idToken||!a?.refreshToken)throw {reason:'BAD_RESPONSE'};

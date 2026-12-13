@@ -1,5 +1,6 @@
-import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
-const src=readFileSync('site/index.html','utf8');
+import {existsSync,readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+const entry=existsSync('index.html')?'index.html':'site/index.html';
+const src=readFileSync(entry,'utf8');
 const line=src.split('const CONFIG=/*CONFIG*/')[1]?.split(';')[0];
 const config=JSON.parse(line||'null');
 if(!config || !/^AIza[0-9A-Za-z_-]{35}$/.test(config.key) ||
